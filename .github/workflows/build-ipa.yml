@@ -1,0 +1,124 @@
+name: Build SwiftAmbientCockpit IPA (iPadOS 15+)
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  build-and-test:
+    name: C99 Tests, XCTest & Unsigned/Ad-Hoc IPAs
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & macOS environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --show-sdk-version --sdk iphoneos || true
+
+      - name: Run C99 BTstack wire protocol unit test
+        run: |
+          clang -std=c99 -Wall -Wextra -Werror \
+            SwiftAmbientCockpit/Transport/BTstack/BTstackWireProtocol.c \
+            Tests/c_btstack_wire_test.c \
+            -o /tmp/c_btstack_wire_test
+          /tmp/c_btstack_wire_test
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run XCTest on available iPad simulator
+        run: |
+          set -euo pipefail
+          SIM_ID="$(python3 - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          raw = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "iPad", "-j"],
+              text=True,
+          )
+          data = json.loads(raw)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for dev in devices:
+                  if dev.get("isAvailable") and "iPad" in dev.get("name", ""):
+                      candidates.append((runtime, dev["name"], dev["udid"]))
+
+          if not candidates:
+              print("No available iPad simulators found.", file=sys.stderr)
+              sys.exit(1)
+
+          # Prefer newest runtime, then iPad Air variants if present.
+          candidates.sort(key=lambda item: (item[0], "iPad Air" in item[1], item[1]), reverse=True)
+          chosen = candidates[0]
+          print(f"Selected simulator: {chosen[1]} ({chosen[0]}) -> {chosen[2]}", file=sys.stderr)
+          print(chosen[2])
+          PY
+          )"
+          echo "SIM_ID=$SIM_ID"
+          xcrun simctl boot "$SIM_ID" || true
+          xcodebuild test \
+            -project SwiftAmbientCockpit.xcodeproj \
+            -scheme SwiftAmbientCockpit \
+            -destination "id=$SIM_ID" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build Release iphoneos arm64 (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project SwiftAmbientCockpit.xcodeproj \
+            -scheme SwiftAmbientCockpit \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build \
+            CODE_SIGNING_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package Jailbreak (unsigned) & TrollStore (ad-hoc) IPAs
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/SwiftAmbientCockpit.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built .app bundle not found at $APP_PATH" >&2
+            exit 1
+          fi
+
+          rm -rf dist
+          mkdir -p dist/unsigned/Payload dist/adhoc/Payload
+
+          # 1) Unsigned IPA for Filza + AppSync Unified
+          cp -R "$APP_PATH" dist/unsigned/Payload/
+          (cd dist/unsigned && zip -qry ../SwiftAmbientCockpit-iPadOS15-Jailbreak.ipa Payload)
+
+          # 2) Ad-hoc signed IPA with entitlements for TrollStore / ldid workflows
+          cp -R "$APP_PATH" dist/adhoc/Payload/
+          codesign --force --sign - \
+            --entitlements SwiftAmbientCockpit/Resources/SwiftAmbientCockpit.entitlements \
+            dist/adhoc/Payload/SwiftAmbientCockpit.app
+          codesign --verify --verbose=2 dist/adhoc/Payload/SwiftAmbientCockpit.app
+          (cd dist/adhoc && zip -qry ../SwiftAmbientCockpit-iPadOS15-AdHoc-TrollStore.ipa Payload)
+
+          ls -lh dist/*.ipa
+          shasum -a 256 dist/*.ipa
+
+      - name: Upload IPA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwiftAmbientCockpit-iPadOS15-IPAs
+          path: |
+            dist/SwiftAmbientCockpit-iPadOS15-Jailbreak.ipa
+            dist/SwiftAmbientCockpit-iPadOS15-AdHoc-TrollStore.ipa
+          if-no-files-found: error
+          retention-days: 30

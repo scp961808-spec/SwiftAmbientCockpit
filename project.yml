@@ -1,0 +1,80 @@
+name: SwiftAmbientCockpit
+options:
+  bundleIdPrefix: com.swiftambient
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    SWIFT_VERSION: "5.9"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_BITCODE: "NO"
+    TARGETED_DEVICE_FAMILY: "2"
+targets:
+  SwiftAmbientCockpit:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: SwiftAmbientCockpit
+        excludes:
+          - "Resources/Info.plist"
+          - "Resources/SwiftAmbientCockpit.entitlements"
+    settings:
+      base:
+        PRODUCT_NAME: SwiftAmbientCockpit
+        PRODUCT_BUNDLE_IDENTIFIER: com.swiftambient.cockpit
+        MARKETING_VERSION: "3.1.0"
+        CURRENT_PROJECT_VERSION: "310"
+        INFOPLIST_FILE: SwiftAmbientCockpit/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: SwiftAmbientCockpit/Resources/SwiftAmbientCockpit.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: SwiftAmbientCockpit/Transport/BTstack/SwiftAmbientCockpit-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/SwiftAmbientCockpit/Transport/BTstack"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: "NO"
+        CLANG_ENABLE_MODULES: "YES"
+        OTHER_LDFLAGS: "-ObjC"
+        DEAD_CODE_STRIPPING: "YES"
+      configs:
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule
+          CODE_SIGNING_ALLOWED: "NO"
+          CODE_SIGNING_REQUIRED: "NO"
+          CODE_SIGN_IDENTITY: ""
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          CODE_SIGNING_ALLOWED: "NO"
+          CODE_SIGNING_REQUIRED: "NO"
+          CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - sdk: CoreBluetooth.framework
+      - sdk: Network.framework
+      - sdk: QuartzCore.framework
+      - sdk: UIKit.framework
+      - sdk: Foundation.framework
+    scheme:
+      testTargets:
+        - SwiftAmbientCockpitTests
+      gatherCoverageData: false
+  SwiftAmbientCockpitTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: SwiftAmbientCockpitTests
+    dependencies:
+      - target: SwiftAmbientCockpit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.swiftambient.cockpit.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        SWIFT_OBJC_BRIDGING_HEADER: SwiftAmbientCockpit/Transport/BTstack/SwiftAmbientCockpit-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/SwiftAmbientCockpit/Transport/BTstack"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
